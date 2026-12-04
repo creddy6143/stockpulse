@@ -175,6 +175,8 @@ def startup():
     # 4) LAST — the heavy 468-ticker picks scan, and only if stale. It's delayed 2m
     #    inside _maybe_auto_scan so the warms above finish before it loads the backend.
     _maybe_auto_scan()
+    # 5) Re-check hourly so picks stay fresh while the server stays up between deploys.
+    threading.Thread(target=_daily_picks_scheduler, daemon=True).start()
 
 
 # ── HEALTH ───────────────────────────────────────────────────────────────────
@@ -2139,6 +2141,11 @@ def _run_picks_scan_background():
                   f"throttled run; keeping the existing cache, NOT overwriting.", flush=True)
             if _scan_generation != my_gen:
                 raise _ScanAbandoned()
+            # Say so on Smart Picks — otherwise the picks freeze with no visible sign.
+            db.set_scan_note(
+                f"Last scan incomplete ({len(all_picks)} of ~{_old_n} stocks scored, "
+                f"likely a data-source slowdown) — showing the previous results."
+            )
             db.set_scan_status("complete")
             return
 
@@ -2218,6 +2225,50 @@ def _maybe_auto_scan():
             threading.Thread(target=_delayed_picks_scan, daemon=True).start()
     except Exception as e:
         print(f"[PICKS] Auto-scan trigger failed: {e}", flush=True)
+
+
+_DAILY_SCAN_CHECK_SECS = 3600   # look once an hour
+_PICKS_STALE_HOURS     = 23     # same rule as the startup check above
+_SCAN_RETRY_HOURS      = 6      # after any attempt, wait this long before another
+
+
+def _hours_since(iso: str | None) -> float | None:
+    try:
+        return (datetime.utcnow() - datetime.fromisoformat(iso)).total_seconds() / 3600
+    except Exception:
+        return None
+
+
+def _daily_picks_scheduler():
+    """Keep Smart Picks no more than a day old while the server stays up.
+
+    _maybe_auto_scan() only runs at startup, so a server that ran for weeks without
+    a deploy served weeks-old picks. This checks hourly and starts a scan when the
+    picks are > 23h old. Weekends are skipped (all three markets are closed).
+    The retry window stops a scan whose results the degraded-run GUARD rejected
+    (which leaves updated_at old) from re-scanning every hour all day.
+    """
+    import time as _t
+    while True:
+        _t.sleep(_DAILY_SCAN_CHECK_SECS)
+        try:
+            if datetime.utcnow().weekday() >= 5:     # Sat/Sun UTC
+                continue
+            _clear_stalled_scan()
+            if _scan_running:
+                continue
+            cache = db.get_picks_cache() or {}
+            age = _hours_since(cache.get("updated_at"))
+            if age is not None and age <= _PICKS_STALE_HOURS:
+                continue
+            since_attempt = _hours_since(cache.get("scan_started_at"))
+            if since_attempt is not None and since_attempt < _SCAN_RETRY_HOURS:
+                continue
+            print(f"[PICKS] Daily check: picks {age if age is None else round(age)}h old "
+                  f"— starting scan", flush=True)
+            threading.Thread(target=_run_picks_scan_background, daemon=True).start()
+        except Exception as e:
+            print(f"[PICKS] Daily check failed: {e}", flush=True)
 
 
 @app.get("/api/picks")
@@ -2341,6 +2392,7 @@ def picks(_u: str = Depends(get_current_user)):
         "scan_status":     cache.get("scan_status", "complete"),
         "tickers_scanned": cache.get("tickers_scanned", 0),
         "tickers_ok":      cache.get("tickers_ok", 0),
+        "scan_note":       cache.get("last_scan_note"),
     }
 
 

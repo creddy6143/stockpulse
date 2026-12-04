@@ -193,6 +193,9 @@ def init_db():
         ("progress_current", "INTEGER DEFAULT 0"),
         ("progress_total",   "INTEGER DEFAULT 0"),
         ("disq_json",        "TEXT DEFAULT '[]'"),
+        # Set when a scan's results were rejected as degraded (throttled) and the
+        # previous picks were kept; cleared by the next successful save.
+        ("last_scan_note",   "TEXT DEFAULT NULL"),
     ]:
         try:
             conn.execute(

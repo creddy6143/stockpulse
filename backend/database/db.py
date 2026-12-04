@@ -626,7 +626,8 @@ def save_picks_cache(all_picks_json: str, sector_json: str,
             """UPDATE smart_picks_cache SET
                all_picks_json=?, sector_json=?, disq_json=?,
                scan_status='complete', scan_completed_at=?,
-               tickers_scanned=?, tickers_ok=?, updated_at=?
+               tickers_scanned=?, tickers_ok=?, updated_at=?,
+               last_scan_note=NULL
                WHERE id=?""",
             (all_picks_json, sector_json, disq_json, now, tickers_scanned, tickers_ok,
              now, existing["id"]),
@@ -667,6 +668,15 @@ def set_scan_status(status: str, started_at: str = None):
                VALUES ('[]', '{}', ?, ?, ?)""",
             (status, started_at or now, now),
         )
+    conn.commit()
+    conn.close()
+
+
+def set_scan_note(note: str):
+    """Record why the last scan's results were not saved (shown on Smart Picks).
+    Cleared automatically by the next successful save_picks_cache()."""
+    conn = get_connection()
+    conn.execute("UPDATE smart_picks_cache SET last_scan_note=?", (note,))
     conn.commit()
     conn.close()
 

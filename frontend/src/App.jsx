@@ -2669,6 +2669,13 @@ function SmartPicksScreen({picksData, disq, accuracy, loading, onRefreshPicks, o
         </div>
       </div>
 
+      {/* Last scan was rejected as degraded — say the picks are older than they look */}
+      {PD.scan_note && !isScanning && (
+        <div style={{fontFamily:"var(--dm)",fontSize:10,lineHeight:1.5,color:"var(--amber)",background:"var(--amber2)",border:"1px solid #fde68a",borderRadius:8,padding:"6px 10px",marginBottom:8}}>
+          ⚠ {PD.scan_note}
+        </div>
+      )}
+
       {/* Scan message */}
       {scanMsg&&<div style={{fontFamily:"var(--mono)",fontSize:9,color:"var(--indigo)",marginBottom:8,paddingLeft:4}}>{scanMsg}</div>}
 
@@ -4242,7 +4249,7 @@ export default function App() {
             sector_picks: Object.fromEntries(
               Object.entries(v.sector_picks||{}).map(([s,arr])=>[s,(arr||[]).map(mapPick)])
             ),
-            updated_at: v.updated_at||null,
+            updated_at: v.updated_at||null,  scan_note:v.scan_note||null,
             scan_status: v.scan_status||"idle",
             tickers_scanned: v.tickers_scanned||0,
             tickers_ok: v.tickers_ok||0,
@@ -4262,7 +4269,7 @@ export default function App() {
                     getPicks().then(v2=>{if(v2)setPicksData({
                       picks:(v2.picks||[]).map(mapPick),
                       sector_picks:Object.fromEntries(Object.entries(v2.sector_picks||{}).map(([k,a])=>[k,(a||[]).map(mapPick)])),
-                      updated_at:v2.updated_at||null, scan_status:"complete",
+                      updated_at:v2.updated_at||null,  scan_note:v2.scan_note||null, scan_status:"complete",
                       tickers_scanned:v2.tickers_scanned||0, tickers_ok:v2.tickers_ok||0,
                       progress_current:v2.tickers_scanned||0, progress_total:v2.tickers_scanned||0,
                     });}).catch(()=>{});
@@ -4320,7 +4327,7 @@ export default function App() {
         if(v) setPicksData({
           picks:(v.picks||[]).map(mapPick),
           sector_picks:Object.fromEntries(Object.entries(v.sector_picks||{}).map(([s,arr])=>[s,(arr||[]).map(mapPick)])),
-          updated_at:v.updated_at||null,
+          updated_at:v.updated_at||null,  scan_note:v.scan_note||null,
           scan_status:v.scan_status||"idle",
           tickers_scanned:v.tickers_scanned||0,
           tickers_ok:v.tickers_ok||0,
@@ -4349,7 +4356,7 @@ export default function App() {
                 if(v) setPicksData({
                   picks:(v.picks||[]).map(mapPick),
                   sector_picks:Object.fromEntries(Object.entries(v.sector_picks||{}).map(([s2,arr])=>[s2,(arr||[]).map(mapPick)])),
-                  updated_at:v.updated_at||null,
+                  updated_at:v.updated_at||null,  scan_note:v.scan_note||null,
                   scan_status:"complete",
                   tickers_scanned:v.tickers_scanned||0,
                   tickers_ok:v.tickers_ok||0,
